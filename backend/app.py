@@ -16,9 +16,6 @@ from pydantic import BaseModel
 from typing import List, Optional
 from dotenv import load_dotenv
 
-from retrieval import retrieve_chunks
-from prompts import build_prompt, call_llm
-
 load_dotenv()
 
 # --- Config (env-overridable) ---
@@ -92,6 +89,9 @@ def ask(request: AskRequest):
 
     # 1 & 2. Embed the question and retrieve top-k chunks
     try:
+        # Import the RAG stack only when a question is asked. This keeps /health
+        # available while the optional embedding dependencies are being installed.
+        from retrieval import retrieve_chunks
         chunks = retrieve_chunks(question, k=TOP_K)
     except RuntimeError as e:
         # Covers: empty ChromaDB collection, missing/uninitialized vector store
@@ -123,8 +123,9 @@ def ask(request: AskRequest):
         )
 
     # 4 & 5. Build the grounded prompt and call the LLM
-    prompt = build_prompt(question, chunks)
     try:
+        from prompts import build_prompt, call_llm
+        prompt = build_prompt(question, chunks)
         answer = call_llm(prompt)
     except Exception as e:
         logger.error(f"LLM call failed for question '{question}': {e}")

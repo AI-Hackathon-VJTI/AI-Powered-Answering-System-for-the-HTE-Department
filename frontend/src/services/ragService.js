@@ -63,8 +63,8 @@ export const MOCK_KNOWLEDGE_BASE = [
 
 export class RAGService {
   constructor() {
-    this.apiMode = localStorage.getItem('hte_api_mode') || 'mock'; // 'mock' or 'live'
-    this.backendUrl = localStorage.getItem('hte_backend_url') || 'http://localhost:8000';
+    this.apiMode = localStorage.getItem('hte_api_mode') || 'live'; // 'mock' or 'live'
+    this.backendUrl = localStorage.getItem('hte_backend_url') || import.meta.env.VITE_API_URL || 'http://localhost:8000';
     this.topK = parseInt(localStorage.getItem('hte_top_k') || '3');
   }
 
