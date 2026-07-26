@@ -13,6 +13,7 @@ yarn-error.log*
 
 # Environment
 .env
+backend/.env
 .env.local
 .env.development.local
 .env.production.local
@@ -23,3 +24,13 @@ Thumbs.db
 .vscode/
 .idea/
 .gemini/
+ 
+# Python
+venv/
+__pycache__/
+*.pyc
+ 
+# Regenerable pipeline outputs
+data/processed/
+data/chunks/
+embeddings/vector_store/

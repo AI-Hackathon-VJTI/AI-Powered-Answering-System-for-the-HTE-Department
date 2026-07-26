@@ -14,8 +14,12 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+# Project root = one level up from this file's folder (backend/), so paths resolve
+# correctly no matter which directory you run uvicorn/python from.
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
 # --- Config (env-overridable) ---
-CHROMA_PATH = os.getenv("CHROMA_PATH", "data/vector_store")
+CHROMA_PATH = os.path.join(PROJECT_ROOT, os.getenv("CHROMA_PATH", "embeddings/vector_store"))
 CHROMA_COLLECTION_NAME = os.getenv("CHROMA_COLLECTION_NAME", "hte_documents")
 # Must match whatever model Person A used to embed the document chunks.
 EMBEDDING_MODEL_NAME = os.getenv("EMBEDDING_MODEL_NAME", "all-MiniLM-L6-v2")
