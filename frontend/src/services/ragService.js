@@ -87,7 +87,6 @@ export class RAGService {
    * Main /ask method
    */
   async askQuestion(query, onProgressStep) {
-    if (this.apiMode === 'live') {
       try {
         if (onProgressStep) onProgressStep("Connecting to FastAPI server...");
         
@@ -97,28 +96,17 @@ export class RAGService {
           body: JSON.stringify({ question: query, top_k: this.topK })
         });
 
-        if (!response.ok) {
-          throw new Error(`Server returned HTTP ${response.status}`);
-        }
+        if (!response.ok) { const payload = await response.json().catch(() => ({})); throw new Error(payload.error || `Server returned HTTP ${response.status}`); }
 
         const data = await response.json();
         return {
-          answer: data.answer || data.response,
-          sources: data.sources || data.citations || [],
-          confidenceScore: data.confidence || 0.92,
-          isMock: false
+          answer: data.answer,
+          sources: data.sources || [],
+          foundAnswer: data.found_answer,
         };
       } catch (err) {
-        console.warn("Live API connection failed, falling back to Mock RAG engine:", err.message);
-        // Fallback to mock with warning tag
-        const mockResult = await this.mockRetrieval(query, onProgressStep);
-        mockResult.fallbackWarning = `Could not reach Live FastAPI backend (${this.backendUrl}). Serving grounded answer via built-in HTE Mock RAG Engine.`;
-        return mockResult;
+        throw new Error(`Unable to query the HTE backend at ${this.backendUrl}. ${err.message}`);
       }
-    } else {
-      // Mock RAG mode
-      return await this.mockRetrieval(query, onProgressStep);
-    }
   }
 
   /**
