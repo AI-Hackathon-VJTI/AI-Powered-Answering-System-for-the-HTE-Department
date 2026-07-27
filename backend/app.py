@@ -32,6 +32,7 @@ NOT_FOUND_ANSWER = (
 
 ALLOWED_ORIGINS = [
     "http://localhost:5173",  # Vite dev server
+    "http://127.0.0.1:5173",  # Vite dev server local IP
     # "https://your-deployed-frontend.vercel.app",  # placeholder: add deployed frontend URL here
 ]
 
@@ -56,6 +57,7 @@ app.add_middleware(
 # --- Request / Response schemas (must match the agreed API contract) ---
 class AskRequest(BaseModel):
     question: str
+    top_k: Optional[int] = None
 
 
 class Source(BaseModel):
@@ -71,9 +73,59 @@ class AskResponse(BaseModel):
     found_answer: bool
 
 
+@app.get("/")
+def read_root():
+    return {
+        "message": "HTE RAG API Backend is running successfully.",
+        "docs_url": "/docs",
+        "health_url": "/health"
+    }
+
+
 @app.get("/health")
 def health():
     return {"status": "ok"}
+
+
+@app.get("/documents")
+def list_documents():
+    try:
+        from retrieval import get_collection
+        collection = get_collection()
+        res = collection.get()
+        metadatas = res.get("metadatas", [])
+        
+        doc_counts = {}
+        for meta in metadatas:
+            if not meta:
+                continue
+            doc_name = meta.get("doc_name") or meta.get("source") or "unknown"
+            doc_counts[doc_name] = doc_counts.get(doc_name, 0) + 1
+            
+        docs_list = []
+        for doc_name, count in doc_counts.items():
+            category = "Official Circular"
+            if "AICTE" in doc_name.upper() or "APPROVAL" in doc_name.upper():
+                category = "AICTE Guidelines"
+            elif "UGC" in doc_name.upper() or "DEEMED" in doc_name.upper() or "DRAFT" in doc_name.upper():
+                category = "UGC Regulations"
+            elif "NORMS" in doc_name.upper():
+                category = "Regulatory Norms"
+            
+            docs_list.append({
+                "id": doc_name,
+                "name": doc_name,
+                "category": category,
+                "totalChunks": count,
+                "status": "Indexed"
+            })
+        return {"documents": docs_list}
+    except Exception as e:
+        logger.error(f"Error listing documents: {e}")
+        return JSONResponse(
+            status_code=500,
+            content={"error": f"Failed to list documents: {str(e)}"}
+        )
 
 
 @app.post("/ask", response_model=AskResponse)
@@ -92,7 +144,8 @@ def ask(request: AskRequest):
         # Import the RAG stack only when a question is asked. This keeps /health
         # available while the optional embedding dependencies are being installed.
         from retrieval import retrieve_chunks
-        chunks = retrieve_chunks(question, k=TOP_K)
+        k = request.top_k or TOP_K
+        chunks = retrieve_chunks(question, k=k)
     except RuntimeError as e:
         # Covers: empty ChromaDB collection, missing/uninitialized vector store
         logger.error(f"Retrieval error for question '{question}': {e}")

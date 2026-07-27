@@ -65,7 +65,7 @@ export class RAGService {
   constructor() {
     this.apiMode = localStorage.getItem('hte_api_mode') || 'live'; // 'mock' or 'live'
     this.backendUrl = localStorage.getItem('hte_backend_url') || import.meta.env.VITE_API_URL || 'http://localhost:8000';
-    this.topK = parseInt(localStorage.getItem('hte_top_k') || '3');
+    this.topK = Math.max(parseInt(localStorage.getItem('hte_top_k') || '8'), 8);
   }
 
   setApiMode(mode) {
@@ -107,6 +107,26 @@ export class RAGService {
       } catch (err) {
         throw new Error(`Unable to query the HTE backend at ${this.backendUrl}. ${err.message}`);
       }
+  }
+
+  async getIndexedDocuments() {
+    if (this.apiMode === 'mock') {
+      return [
+        { id: 'ugc-source', name: 'UGC Gazette Notification — February 2026', category: 'UGC Regulations', totalChunks: 42, status: 'Indexed' },
+        { id: 'aicte-source', name: 'Approval Process Handbook 2026–27', category: 'AICTE Guidelines', totalChunks: 88, status: 'Indexed' },
+      ];
+    }
+    try {
+      const response = await fetch(`${this.backendUrl}/documents`);
+      if (!response.ok) {
+        throw new Error(`Server returned HTTP ${response.status}`);
+      }
+      const data = await response.json();
+      return data.documents;
+    } catch (err) {
+      console.error("Failed to fetch documents from backend, falling back to empty list:", err);
+      return [];
+    }
   }
 
   /**
