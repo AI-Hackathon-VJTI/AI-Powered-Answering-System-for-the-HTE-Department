@@ -95,6 +95,26 @@ export class RAGService {
     localStorage.setItem('hte_user_role', role);
   }
 
+  async getIndexedDocuments() {
+    if (this.apiMode === 'mock') {
+      return [
+        { id: 'ugc-source', name: 'UGC Gazette Notification — February 2026', category: 'UGC Regulations', totalChunks: 42, status: 'Indexed' },
+        { id: 'aicte-source', name: 'Approval Process Handbook 2026–27', category: 'AICTE Guidelines', totalChunks: 88, status: 'Indexed' },
+      ];
+    }
+    try {
+      const response = await fetch(`${this.backendUrl}/documents`);
+      if (!response.ok) {
+        throw new Error(`Server returned HTTP ${response.status}`);
+      }
+      const data = await response.json();
+      return data.documents;
+    } catch (err) {
+      console.error("Failed to fetch documents from backend, falling back to empty list:", err);
+      return [];
+    }
+  }
+
   /**
    * Main /ask method supporting language and user role
    */

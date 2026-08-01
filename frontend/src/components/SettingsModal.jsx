@@ -16,6 +16,7 @@ export function SettingsModal({ isOpen, onClose }) {
     ragService.setTopK(topK);
     ragService.setApiMode(apiMode);
     onClose();
+    window.location.reload();
   };
 
   const handleTestConnection = async () => {
