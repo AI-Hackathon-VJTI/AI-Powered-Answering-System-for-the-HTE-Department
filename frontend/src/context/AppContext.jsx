@@ -11,7 +11,7 @@ const starterDocuments = [
   { id: 'aicte-source', name: 'Approval Process Handbook 2026–27', body: 'AICTE', page: 'Page 96 · Table 7.4', status: 'Indexed' },
 ];
 export function AppProvider({ children }) {
-  const [theme, setTheme] = useState(() => localStorage.getItem('hte-theme') || 'light');
+  const [theme, setTheme] = useState(() => localStorage.getItem('hte-theme') || 'dark');
   const [user, setUser] = useState(() => { try { return JSON.parse(localStorage.getItem('hte-user')) || null; } catch { return null; } });
   const [chats, setChats] = useState(() => { try { return JSON.parse(localStorage.getItem('hte-chats')) || starterChats; } catch { return starterChats; } });
   const [documents, setDocuments] = useState(() => { try { return JSON.parse(localStorage.getItem('hte-documents')) || starterDocuments; } catch { return starterDocuments; } });

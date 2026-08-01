@@ -28,8 +28,18 @@
   --shadow: 0 8px 30px rgba(15, 23, 42, 0.08);
 }
 
-* { box-sizing: border-box; }
-html, body, #root { height: 100%; margin: 0; padding: 0; overflow: hidden; }
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+}
 
 body {
   font-family: 'Inter', system-ui, -apple-system, sans-serif;
@@ -38,16 +48,32 @@ body {
   transition: background 0.25s ease, color 0.25s ease;
 }
 
-button, input, textarea, select { font-family: 'Inter', sans-serif; }
-button { cursor: pointer; border: 0; color: inherit; background: transparent; }
-a { color: inherit; text-decoration: none; }
+button,
+input,
+textarea,
+select {
+  font-family: 'Inter', sans-serif;
+}
+
+button {
+  cursor: pointer;
+  border: 0;
+  color: inherit;
+  background: transparent;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
 
 /* Glowing AI Background (Gemini / Grok Aesthetic) */
-.app-shell, .chat-page-root {
+.app-shell,
+.chat-page-root {
   height: 100vh;
   display: flex;
   flex-direction: column;
-  background: 
+  background:
     radial-gradient(circle at 50% -10%, rgba(56, 189, 248, 0.14), transparent 55%),
     radial-gradient(circle at 5% 85%, rgba(129, 140, 248, 0.08), transparent 45%),
     radial-gradient(circle at 95% 45%, rgba(192, 132, 252, 0.08), transparent 45%),
@@ -78,7 +104,8 @@ a { color: inherit; text-decoration: none; }
   color: var(--muted);
 }
 
-.hud-left, .hud-right {
+.hud-left,
+.hud-right {
   display: flex;
   align-items: center;
   gap: 16px;
@@ -109,7 +136,8 @@ a { color: inherit; text-decoration: none; }
   backdrop-filter: blur(20px);
 }
 
-.header-left, .header-right {
+.header-left,
+.header-right {
   display: flex;
   align-items: center;
   gap: 14px;
@@ -173,7 +201,8 @@ a { color: inherit; text-decoration: none; }
 }
 
 /* Selector Pills in Header */
-.lang-switcher-pill, .role-switcher-pill {
+.lang-switcher-pill,
+.role-switcher-pill {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -184,7 +213,8 @@ a { color: inherit; text-decoration: none; }
   font-size: 12px;
 }
 
-.lang-select-input, .role-select-input {
+.lang-select-input,
+.role-select-input {
   background: transparent;
   border: 0;
   color: var(--text);
@@ -194,7 +224,8 @@ a { color: inherit; text-decoration: none; }
   cursor: pointer;
 }
 
-.lang-select-input option, .role-select-input option {
+.lang-select-input option,
+.role-select-input option {
   background: var(--surface);
   color: var(--text);
 }
@@ -872,7 +903,8 @@ a { color: inherit; text-decoration: none; }
   box-shadow: var(--shadow);
 }
 
-.summarizer-modal, .comparer-modal {
+.summarizer-modal,
+.comparer-modal {
   width: 720px;
   max-width: 90vw;
   padding: 24px;
@@ -911,7 +943,8 @@ a { color: inherit; text-decoration: none; }
   margin-bottom: 6px;
 }
 
-.form-input, .form-textarea {
+.form-input,
+.form-textarea {
   width: 100%;
   padding: 10px 14px;
   border-radius: 10px;
@@ -922,7 +955,8 @@ a { color: inherit; text-decoration: none; }
   outline: none;
 }
 
-.form-input:focus, .form-textarea:focus {
+.form-input:focus,
+.form-textarea:focus {
   border-color: var(--accent);
 }
 
@@ -957,10 +991,32 @@ a { color: inherit; text-decoration: none; }
 }
 
 /* Text Utility Colors */
-.text-cyan { color: var(--accent); }
-.text-muted { color: var(--muted); }
-.text-success { color: #10b981; }
-.text-danger { color: #ef4444; }
-.flex-between { display: flex; justify-content: space-between; align-items: center; }
-.margin-top-sm { margin-top: 12px; }
-.margin-top-md { margin-top: 20px; }
+.text-cyan {
+  color: var(--accent);
+}
+
+.text-muted {
+  color: var(--muted);
+}
+
+.text-success {
+  color: #10b981;
+}
+
+.text-danger {
+  color: #ef4444;
+}
+
+.flex-between {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.margin-top-sm {
+  margin-top: 12px;
+}
+
+.margin-top-md {
+  margin-top: 20px;
+}
