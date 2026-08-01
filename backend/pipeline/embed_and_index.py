@@ -62,7 +62,14 @@ def embed_and_index(chunks: list = None):
 
     os.makedirs(config.CHROMA_PATH, exist_ok=True)
     client = chromadb.PersistentClient(path=config.CHROMA_PATH)
-    collection = client.get_or_create_collection(name=config.COLLECTION_NAME)
+    try:
+        client.delete_collection(name=config.COLLECTION_NAME)
+    except Exception:
+        pass
+    collection = client.get_or_create_collection(
+        name=config.COLLECTION_NAME,
+        metadata={"hnsw:space": "cosine"}
+    )
 
     ids = [c["chunk_id"] for c in chunks]
     documents = texts

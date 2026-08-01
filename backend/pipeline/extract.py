@@ -67,17 +67,15 @@ def extract_pdf(pdf_path: str, doc_id: str) -> list:
     Returns a list of {doc_id, page_num, text} dicts (1-indexed pages).
     Returns an empty list (with a warning logged) if the PDF fails to extract cleanly.
     """
-    try:
-        raw_pages = []
-        with pdfplumber.open(pdf_path) as pdf:
-            for page in pdf.pages:
-                raw_pages.append(page.extract_text() or "")
-    except Exception as e:
-        logger.warning(f"Failed to extract '{pdf_path}' with pdfplumber: {e}. Trying PyMuPDF fallback.")
-        raw_pages = _extract_with_pymupdf(pdf_path)
-        if raw_pages is None:
-            logger.warning(f"Skipping '{pdf_path}' — could not extract with either library "
-                            f"(likely a scanned/image-based PDF with no OCR).")
+    raw_pages = _extract_with_pymupdf(pdf_path)
+    if not raw_pages:
+        try:
+            raw_pages = []
+            with pdfplumber.open(pdf_path) as pdf:
+                for page in pdf.pages:
+                    raw_pages.append(page.extract_text() or "")
+        except Exception as e:
+            logger.warning(f"Failed to extract '{pdf_path}' with pdfplumber: {e}.")
             return []
 
     if not any(p.strip() for p in raw_pages):

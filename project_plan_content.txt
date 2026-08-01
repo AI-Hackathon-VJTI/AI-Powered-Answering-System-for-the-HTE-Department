@@ -1,0 +1,231 @@
+--- PAGE 1 ---
+AI-Powered Question Answering System (RAG)
+ Higher & Technical Education (HTE) Assistant — 2-Day Build Plan for a 3-Person Team
+Project Overview
+The goal is to build a Retrieval-Augmented Generation (RAG) assistant that answers questions about Higher &
+Technical Education using official government documents as the knowledge source. Documents are chunked,
+embedded, and stored in a vector database; at query time the system retrieves the most relevant chunks and
+passes them to an LLM to generate a grounded, citation-backed answer — minimizing hallucination compared to a
+plain chatbot.
+Tech Stack
+Layer
+Tool
+Role
+Frontend
+React
+Chat UI, source-citation display, upload/admin panel
+Backend
+FastAPI (or Flask)
+REST API, orchestrates retrieval + LLM calls
+LLM
+Gemini API / OpenAI /
+Llama
+Generates the final answer from retrieved context
+Vector DB
+ChromaDB or FAISS
+Stores & searches document embeddings
+Embeddings
+Sentence Transformers
+Converts text chunks into vectors
+Development Process (End-to-End Flow)
+1. Data Collection — Gather official HTE PDFs/circulars/policies (UGC, AICTE, state education dept. notices,
+etc.).
+2. Preprocessing — Extract text (pdfplumber/PyMuPDF), clean formatting, split into overlapping chunks
+(~300-500 tokens).
+3. Embedding — Convert chunks to vectors using Sentence Transformers (e.g. all-MiniLM-L6-v2).
+4. Indexing — Store vectors + metadata (source doc, page no.) in ChromaDB/FAISS.
+5. Retrieval — On a user query, embed the query and fetch top-k similar chunks from the vector DB.
+6. Generation — Pass query + retrieved chunks as context to the LLM with a strict 'answer only from context'
+prompt.
+7. Response + Citation — Return the answer along with the source document/section so users can verify it.
+8. Frontend Display — React chat interface shows the answer, sources, and a confidence/fallback message if
+nothing relevant was found.
+
+
+--- PAGE 2 ---
+Team Roles & Task Division (3 People)
+Roles are split by pipeline stage so each person can work independently for most of Day 1, then integrate on Day
+2. Everyone should use AI coding assistants (Claude/Copilot) aggressively to speed up boilerplate.
+Person
+Role
+Owns
+Person A
+Data & RAG Pipeline Engineer
+Document collection, cleaning, chunking, embeddings,
+vector DB (ChromaDB/FAISS)
+Person B
+Backend & LLM Integration Engineer
+FastAPI/Flask server, retrieval logic, prompt engineering,
+LLM API integration
+Person C
+Frontend & Integration/QA Engineer
+React chat UI, API wiring, end-to-end testing, demo prep,
+deployment
+Hour-by-Hour Schedule
+Day 1 — Build the Pipeline (Parallel Work)
+Time
+Person A
+Person B
+Person C
+Hr 0-1
+Collect 5-10 official HTE PDFs
+(UGC/AICTE/state notices); set
+up folder structure
+Set up FastAPI project
+skeleton, GitHub repo, .env
+config
+Set up React app (Vite), basic
+chat UI layout, GitHub repo
+Hr 1-3
+Extract & clean text with
+pdfplumber/PyMuPDF; remove
+headers/footers/noise
+Design API contract (/ask
+endpoint), request/response
+schema
+Build chat window, message
+list, input box, loading states
+Hr 3-5
+Chunk text (~300-500 tokens,
+overlap ~50); attach metadata
+(source, page)
+Integrate Sentence
+Transformers for query
+embedding on backend
+Build 'sources/citations' panel
+UI component
+Hr 5-7
+Generate embeddings for all
+chunks; load into
+ChromaDB/FAISS index
+Wire up vector DB client;
+implement top-k similarity
+retrieval function
+Connect frontend to a
+mock/stub API to unblock UI
+work
+Hr 7-9
+Validate retrieval quality
+manually (test 10-15 sample
+questions)
+Write RAG prompt template
+(context + strict grounding
+instructions)
+Add error states, empty
+states, and a 'thinking...'
+indicator
+Hr 9-10
+Fix chunking/index issues found
+during validation
+Integrate LLM API
+(Gemini/OpenAI) call with
+retrieved context
+Polish styling: colors, spacing,
+mobile responsiveness
+End of Day 1
+Vector DB ready with clean,
+searchable chunks
+/ask endpoint working
+end-to-end with real LLM output
+Chat UI ready to connect to
+the real API
+Day 2 — Integrate, Test & Polish
+Time
+Person A
+Person B
+Person C
+Hr 0-2
+Support integration: expose
+retrieval as an importable
+function/module for Person B
+Connect real vector DB retrieval
+into the /ask endpoint (full
+pipeline)
+Replace mock API with real
+backend URL; handle CORS
+Hr 2-4
+Add fallback handling: 'no
+relevant document found' case
+Add citation metadata to API
+response (doc name, page,
+snippet)
+Display citations/sources
+under each answer in the chat
+UI
+
+
+--- PAGE 3 ---
+Hr 4-6
+Run 20+ test questions across
+topics; log failures for prompt
+tuning
+Tune prompt to reduce
+hallucination; add
+temperature/guardrail settings
+Add loading skeletons, retry
+button, and basic input
+validation
+Hr 6-8
+Help write README &
+document data sources used
+Add basic logging + error
+handling (timeouts, empty
+retrieval, API errors)
+Full end-to-end QA pass: try
+to break the app, note bugs
+Hr 8-9
+Prepare 5-6 demo questions
+with known-good answers
+Deploy backend
+(Render/Railway) or prep for
+local demo
+Deploy frontend
+(Vercel/Netlify) or prep for
+local demo
+Hr 9-10
+Final walkthrough + rehearse
+the demo script together as a
+team
+Final walkthrough + rehearse
+the demo script together as a
+team
+Prepare slides/README
+screenshots for judging round
+How the Team Should Work Together
+
+Parallelize on Day 1: all three build independently against an agreed API contract (decided in the first hour) so
+no one blocks anyone else.
+
+Integrate early and often on Day 2: don't wait until the end — connect real backend to real frontend by the first
+few hours of Day 2, then iterate.
+
+Use a shared repo with clear branches: e.g. feature/data-pipeline, feature/backend, feature/frontend, merged
+into main at agreed checkpoints.
+
+Daily/hourly syncs: a 5-minute check-in every 2-3 hours to flag blockers (e.g. API contract changes, data format
+issues).
+
+Use AI assistants heavily: generate boilerplate (FastAPI routes, React components, embedding scripts) with
+Claude/Copilot to save time; each person still reviews and understands the generated code.
+
+Reduce hallucination deliberately: instruct the LLM to answer only from provided context and to explicitly say
+when the answer isn't in the documents — this is a strong judging talking point.
+
+Keep a fallback demo path: have a local/offline demo ready in case live deployment or internet has issues
+during judging.
+Final Deliverables Checklist
+
+Working RAG pipeline: PDFs → chunks → embeddings → vector DB
+
+FastAPI/Flask backend with a working /ask endpoint returning answer + sources
+
+React chat interface with source citations and graceful error/empty states
+
+5-10 curated official HTE documents used as the knowledge base
+
+Deployed demo link (or reliable local demo) + GitHub repo with README
+
+Rehearsed 2-3 minute demo script covering 5-6 sample questions
+Prepared as a 2-day execution plan for a 3-person team building an AI-Powered HTE Question Answering (RAG) System.
+
+

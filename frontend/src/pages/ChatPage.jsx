@@ -1,11 +1,162 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowUp, Bot, ChevronDown, ChevronRight, Copy, FilePlus2, FileText, Menu, MessageSquare, Mic, Paperclip, Plus, RefreshCw, Sparkles, ThumbsDown, ThumbsUp, Upload, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { ragService } from '../services/ragService';
-const prompts = ['Latest UGC PhD admission guidelines', 'AICTE mandatory faculty-student ratio', 'NAAC accreditation criteria for autonomous colleges', 'DTE Maharashtra engineering admission schedule'];
-const tone = value => value?.toUpperCase().includes('AICTE') ? 'aicte' : value?.toUpperCase().includes('UGC') ? 'ugc' : 'uploaded';
-function Answer({ message }) { const [open, setOpen] = useState(false); const [highlight, setHighlight] = useState(null); const lines = (message.text || '').split('\n').filter(Boolean); return <div className="ai-message"><div className="ai-badge"><Sparkles size={16}/></div><div className="answer"><button className="thought-toggle" onClick={() => setOpen(!open)}><span className="thought-dot"/>Retrieved from HTE backend<ChevronDown size={15} className={open ? 'flip' : ''}/></button>{open && <div className="thoughts"><p>✓ Query sent to FastAPI RAG backend</p><p>✓ Official document chunks retrieved from ChromaDB</p><p>✓ Backend response returned with citations</p></div>}<div className="backend-answer">{lines.map((line, i) => line.startsWith('- ') ? <li key={i}>{line.slice(2)}</li> : <p key={i}>{line.replace(/\*\*/g, '')}</p>)}</div>{message.sources?.length > 0 && <section className="source-section"><h4><FileText size={15}/>Verified backend sources <b>{message.sources.length}</b></h4><div className="source-row">{message.sources.map((source, i) => <article key={`${source.doc_name}-${i}`} className={`source ${highlight === i ? 'highlight' : ''}`}><div><span className={`source-tag ${tone(source.doc_name)}`}>{source.doc_name?.includes('AICTE') ? 'AICTE' : source.doc_name?.includes('UGC') ? 'UGC' : 'Official PDF'}</span><FileText size={15}/></div><strong>{source.title || source.doc_name}</strong><small>{source.page ? `Page ${source.page}` : 'Referenced section'}</small><a onMouseEnter={() => setHighlight(i)} onMouseLeave={() => setHighlight(null)}>Retrieved source <ChevronRight size={12}/></a></article>)}</div></section>}<div className="answer-actions"><button title="Copy" onClick={() => navigator.clipboard?.writeText(message.text)}><Copy size={16}/></button><button title="Helpful"><ThumbsUp size={16}/></button><button title="Not helpful"><ThumbsDown size={16}/></button><button title="Regenerate"><RefreshCw size={16}/></button></div></div></div>; }
-function SourcesPanel({ onClose }) { const { documents, addDocument } = useApp(); const inputRef = useRef(null); const [notice, setNotice] = useState(''); const upload = event => { const file = event.target.files?.[0]; if (!file) return; if (file.type !== 'application/pdf') { setNotice('Please choose a PDF file.'); return; } addDocument(file); setNotice(`“${file.name}” is saved locally. Backend PDF indexing needs an upload endpoint before it can answer from this file.`); event.target.value = ''; }; return <aside className="sources-panel"><div className="sources-panel-head"><div><p className="side-kicker">KNOWLEDGE BASE</p><h2>PDF sources</h2></div><button onClick={onClose}><X size={18}/></button></div><p className="panel-copy">Existing backend sources are used for every answer. Upload support is stored locally until a backend index endpoint is configured.</p><input ref={inputRef} className="hidden-file" type="file" accept="application/pdf" onChange={upload}/><button className="upload-source" onClick={() => inputRef.current?.click()}><Upload size={17}/>Add PDF source</button>{notice && <p className="upload-notice">{notice}</p>}<div className="document-list">{documents.map(doc => <div className="document-item" key={doc.id}><FileText size={17}/><div><strong>{doc.name}</strong><small>{doc.page}</small></div><span>{doc.status}</span></div>)}</div></aside>; }
-export function ChatPage() { const { chats, activeChatId, selectChat, createChat, addMessage, documents } = useApp(); const [collapsed, setCollapsed] = useState(false), [showSources, setShowSources] = useState(false), [text, setText] = useState(''), [thinking, setThinking] = useState(false); const ref = useRef(null); const activeChat = chats.find(chat => chat.id === activeChatId); const send = async (value = text) => { const question = value.trim(); if (!question || thinking) return; const chatId = activeChatId || createChat(); addMessage(chatId, { role: 'user', text: question }); setText(''); setThinking(true); try { const result = await ragService.askQuestion(question); addMessage(chatId, { role: 'ai', text: result.answer, sources: result.sources, foundAnswer: result.foundAnswer }); } catch (error) { addMessage(chatId, { role: 'error', text: error.message }); } finally { setThinking(false); } };
-useEffect(() => { if (ref.current) { ref.current.style.height = 'auto'; ref.current.style.height = `${Math.min(120, ref.current.scrollHeight)}px`; } }, [text]);
-return <main className="chat-route"><aside className={`chat-sidebar ${collapsed ? 'chat-side-hidden' : ''}`}><button className="new-conversation" onClick={createChat}><Plus size={18}/>New chat</button><div className="sidebar-section-heading"><p>RECENT CHATS</p><span>{chats.length}</span></div>{chats.map(chat => <button className={`history-chat ${chat.id === activeChatId ? 'selected' : ''}`} key={chat.id} onClick={() => selectChat(chat.id)}><MessageSquare size={16}/><span>{chat.title}</span></button>)}<button className="sources-tab" onClick={() => setShowSources(true)}><FilePlus2 size={17}/>Manage PDF sources</button></aside><section className="chat-canvas"><header className="chat-header"><button className="canvas-menu" onClick={() => setCollapsed(!collapsed)}><Menu size={20}/></button><span>HTE Policy Intelligence <ChevronDown size={15}/></span><button className="header-sources" onClick={() => setShowSources(true)}><FilePlus2 size={16}/>Sources</button></header><div className="chat-scroll">{!activeChat || activeChat.messages.length === 0 ? <div className="chat-welcome"><h1>Hello.<br/><em>How can I assist with HTE compliance today?</em></h1><div className="starter-grid">{prompts.map(prompt => <button key={prompt} onClick={() => send(prompt)}>{prompt}<ArrowUp size={16}/></button>)}</div></div> : <div className="message-thread">{activeChat.messages.map(message => message.role === 'user' ? <div className="user-bubble" key={message.id}>{message.text}</div> : message.role === 'error' ? <div className="backend-error" key={message.id}><strong>Backend request failed</strong><span>{message.text}</span></div> : <Answer key={message.id} message={message}/>) }{thinking && <div className="loading"><Bot size={17}/><span/><span/><span/><em>Querying backend…</em></div>}</div>}</div><div className="composer-wrap"><form className="chat-composer" onSubmit={event => { event.preventDefault(); send(); }}><button type="button" title="Attach a PDF source" onClick={() => setShowSources(true)}><Paperclip size={19}/></button><textarea ref={ref} rows="1" value={text} onChange={event => setText(event.target.value)} onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); send(); } }} placeholder="Ask about UGC, AICTE, or State policies..."/><button type="button" title="Voice input"><Mic size={19}/></button><button className={`send ${text.trim() ? 'enabled' : ''}`}><ArrowUp size={19}/></button></form><small>Answers are returned by the HTE backend. Backend errors are shown instead of generated fallback text.</small></div></section>{showSources && <SourcesPanel onClose={() => setShowSources(false)}/>}</main>; }
+import { Header } from '../components/Header';
+import { Sidebar } from '../components/Sidebar';
+import { ChatWindow } from '../components/ChatWindow';
+import { CitationModal } from '../components/CitationModal';
+import { DocumentManager } from '../components/DocumentManager';
+import { SummarizerModal } from '../components/SummarizerModal';
+import { ComparerModal } from '../components/ComparerModal';
+
+export function ChatPage() {
+  const { user, setUser, theme, setTheme } = useApp();
+  const [messages, setMessages] = useState([]);
+  const [isThinking, setIsThinking] = useState(false);
+  const [thinkingStep, setThinkingStep] = useState('');
+  const [apiMode, setApiMode] = useState(ragService.apiMode || 'live');
+  const [selectedCitation, setSelectedCitation] = useState(null);
+  const [showDocManager, setShowDocManager] = useState(false);
+  const [showSummarizer, setShowSummarizer] = useState(false);
+  const [showComparer, setShowComparer] = useState(false);
+  const [chatHistory, setChatHistory] = useState([]);
+
+  useEffect(() => {
+    const handleLang = () => {
+      // Re-trigger layout refresh on language change if needed
+    };
+    window.addEventListener('languageChanged', handleLang);
+    return () => window.removeEventListener('languageChanged', handleLang);
+  }, []);
+
+  const handleToggleApiMode = () => {
+    const next = apiMode === 'live' ? 'mock' : 'live';
+    setApiMode(next);
+    ragService.setApiMode(next);
+  };
+
+  const handleSendMessage = async (queryText) => {
+    const userMsg = {
+      id: `msg-user-${Date.now()}`,
+      sender: 'user',
+      text: queryText,
+      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+    };
+
+    setMessages(prev => [...prev, userMsg]);
+    setIsThinking(true);
+    setThinkingStep('Vectorizing query...');
+
+    try {
+      const response = await ragService.askQuestion(queryText, (stepMsg) => {
+        setThinkingStep(stepMsg);
+      });
+
+      const botMsg = {
+        id: `msg-bot-${Date.now()}`,
+        sender: 'bot',
+        text: response.answer,
+        sources: response.sources,
+        lowConfidence: response.lowConfidence || !response.foundAnswer,
+        fallbackWarning: response.fallbackWarning,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      };
+
+      setMessages(prev => [...prev, botMsg]);
+      setChatHistory(prev => [
+        { query: queryText, timestamp: botMsg.timestamp, messages: [...messages, userMsg, botMsg] },
+        ...prev
+      ]);
+    } catch (err) {
+      const errorMsg = {
+        id: `msg-err-${Date.now()}`,
+        sender: 'bot',
+        text: `⚠️ **Service Communication Error**\n\n${err.message}\n\n*Please ensure the FastAPI backend is running on port 8000, or switch to Mock Engine using the header toggle.*`,
+        lowConfidence: true,
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      };
+      setMessages(prev => [...prev, errorMsg]);
+    } finally {
+      setIsThinking(false);
+      setThinkingStep('');
+    }
+  };
+
+  const handleNewChat = () => {
+    setMessages([]);
+  };
+
+  const handleSelectChatHistory = (historyItem) => {
+    if (historyItem.messages) {
+      setMessages(historyItem.messages);
+    }
+  };
+
+  const handleClearHistory = () => {
+    setChatHistory([]);
+  };
+
+  return (
+    <div className="chat-page-root animate-fade-in">
+      <Header 
+        user={user}
+        apiMode={apiMode}
+        onToggleApiMode={handleToggleApiMode}
+        theme={theme}
+        onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+        onOpenSettings={() => setShowDocManager(true)}
+        onOpenAuth={() => {}}
+        onLogout={() => setUser(null)}
+        onNewChat={handleNewChat}
+      />
+
+      <div className="workspace-layout">
+        <Sidebar 
+          onSelectPrompt={(promptQuery) => handleSendMessage(promptQuery)}
+          onOpenDocumentManager={() => setShowDocManager(true)}
+          chatHistory={chatHistory}
+          onSelectChatHistory={handleSelectChatHistory}
+          onClearHistory={handleClearHistory}
+          onOpenSummarizer={() => setShowSummarizer(true)}
+          onOpenComparer={() => setShowComparer(true)}
+        />
+
+        <ChatWindow 
+          messages={messages}
+          onSendMessage={handleSendMessage}
+          isThinking={isThinking}
+          thinkingStep={thinkingStep}
+          onSelectCitation={(citation) => setSelectedCitation(citation)}
+          user={user}
+          onOpenSummarizer={() => setShowSummarizer(true)}
+          onOpenComparer={() => setShowComparer(true)}
+        />
+      </div>
+
+      {selectedCitation && (
+        <CitationModal 
+          citation={selectedCitation} 
+          onClose={() => setSelectedCitation(null)} 
+        />
+      )}
+
+      {showDocManager && (
+        <DocumentManager 
+          onClose={() => setShowDocManager(false)} 
+        />
+      )}
+
+      {showSummarizer && (
+        <SummarizerModal 
+          onClose={() => setShowSummarizer(false)} 
+        />
+      )}
+
+      {showComparer && (
+        <ComparerModal 
+          onClose={() => setShowComparer(false)} 
+        />
+      )}
+    </div>
+  );
+}

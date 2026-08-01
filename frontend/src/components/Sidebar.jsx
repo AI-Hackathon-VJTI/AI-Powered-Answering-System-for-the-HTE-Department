@@ -7,60 +7,63 @@ import {
   Trash2, 
   BookOpen, 
   ChevronRight, 
-  Zap, 
   Database,
   CheckCircle,
   Clock,
-  Search
+  Sparkles,
+  Layers,
+  GitCompare,
+  FileCheck
 } from 'lucide-react';
-import { MOCK_KNOWLEDGE_BASE } from '../services/ragService';
+import { MOCK_KNOWLEDGE_BASE, ragService } from '../services/ragService';
 
 export function Sidebar({ 
   onSelectPrompt, 
   onOpenDocumentManager, 
   chatHistory, 
   onSelectChatHistory, 
-  onClearHistory 
+  onClearHistory,
+  onOpenSummarizer,
+  onOpenComparer
 }) {
-  const [activeTab, setActiveTab] = useState('prompts'); // 'prompts', 'documents', 'history'
+  const [activeTab, setActiveTab] = useState('prompts'); // 'prompts', 'tools', 'documents', 'history'
 
   const samplePrompts = [
     {
-      category: "UGC Regulations",
-      query: "What is the minimum attendance required by UGC for university term exams?",
-      badge: "Mandatory"
+      category: "शासन निर्णय (GR) - Marathi",
+      query: "विद्यापीठाच्या सत्रांत परीक्षांसाठी उपस्थितीचे नियम काय आहेत?",
+      badge: "मराठी GR"
     },
     {
-      category: "AICTE Guidelines",
+      category: "AICTE Norms",
       query: "What is the mandatory Faculty-to-Student ratio for B.Tech and M.Tech programs?",
       badge: "2024-25"
     },
     {
-      category: "Scholarships",
-      query: "What is the monthly stipend for GATE qualified M.Tech students?",
+      category: "UGC Guidelines",
+      query: "What is the minimum attendance required by UGC for university term exams?",
+      badge: "Mandatory"
+    },
+    {
+      category: "Scholarship & GATE",
+      query: "What is the monthly stipend for GATE qualified M.Tech students in Maharashtra?",
       badge: "Financial"
     },
     {
-      category: "NEP Policies",
+      category: "NEP 2020 Policy",
       query: "Explain the multiple entry and exit options in 4-year UG degree programs.",
       badge: "NEP 2020"
-    },
-    {
-      category: "College Autonomy",
-      query: "What are the NAAC and NBA criteria for UGC Autonomous College status?",
-      badge: "Accreditation"
     }
   ];
 
-  // Unique document summaries
   const uniqueDocs = Array.from(new Set(MOCK_KNOWLEDGE_BASE.map(item => item.documentName)))
     .map(docName => {
       const chunks = MOCK_KNOWLEDGE_BASE.filter(i => i.documentName === docName);
       return {
         name: docName,
-        category: chunks[0]?.category || "Official Circular",
+        category: chunks[0]?.category || "Government Resolution",
         totalChunks: chunks.length,
-        status: "Indexed & Searchable"
+        status: "Authenticated & Vectorized"
       };
     });
 
@@ -71,20 +74,31 @@ export function Sidebar({
         <button 
           className={`tab-btn ${activeTab === 'prompts' ? 'active' : ''}`}
           onClick={() => setActiveTab('prompts')}
+          title="Sample HTE Prompts"
         >
           <HelpCircle size={15} />
-          <span>Prompts</span>
+          <span>Queries</span>
+        </button>
+        <button 
+          className={`tab-btn ${activeTab === 'tools' ? 'active' : ''}`}
+          onClick={() => setActiveTab('tools')}
+          title="FR3.5 Government Officer Assistance Tools"
+        >
+          <Sparkles size={15} />
+          <span>Officer Tools</span>
         </button>
         <button 
           className={`tab-btn ${activeTab === 'documents' ? 'active' : ''}`}
           onClick={() => setActiveTab('documents')}
+          title="Knowledge Repository"
         >
           <BookOpen size={15} />
-          <span>Documents</span>
+          <span>Docs</span>
         </button>
         <button 
           className={`tab-btn ${activeTab === 'history' ? 'active' : ''}`}
           onClick={() => setActiveTab('history')}
+          title="Conversation History"
         >
           <MessageSquare size={15} />
           <span>History</span>
@@ -96,8 +110,8 @@ export function Sidebar({
         {activeTab === 'prompts' && (
           <div className="tab-pane animate-fade-in">
             <div className="pane-header">
-              <span className="pane-title">Recommended HTE Queries</span>
-              <span className="pane-desc">Click any prompt to ask the RAG system</span>
+              <span className="pane-title">Maharashtra HTE Queries</span>
+              <span className="pane-desc">Click any question to ask in active language</span>
             </div>
 
             <div className="prompts-list">
@@ -113,11 +127,43 @@ export function Sidebar({
                   </div>
                   <p className="prompt-text">{p.query}</p>
                   <div className="prompt-card-footer">
-                    <span>Ask RAG Assistant</span>
+                    <span>Ask Government Assistant</span>
                     <ChevronRight size={14} />
                   </div>
                 </button>
               ))}
+            </div>
+          </div>
+        )}
+
+        {/* Officer Assistance Tools Tab (FR3.5) */}
+        {activeTab === 'tools' && (
+          <div className="tab-pane animate-fade-in">
+            <div className="pane-header">
+              <span className="pane-title">Officer Assistance Tools</span>
+              <span className="pane-desc">Specialized modules for Desk Officers & Reviewers</span>
+            </div>
+
+            <div className="officer-tools-grid">
+              <button className="tool-card-btn" onClick={onOpenSummarizer}>
+                <div className="tool-card-icon">
+                  <FileCheck size={20} className="text-cyan" />
+                </div>
+                <div className="tool-card-text">
+                  <h4>GR Summarizer</h4>
+                  <p>Generate structured executive summaries of lengthy Government Resolutions.</p>
+                </div>
+              </button>
+
+              <button className="tool-card-btn" onClick={onOpenComparer}>
+                <div className="tool-card-icon">
+                  <GitCompare size={20} className="text-cyan" />
+                </div>
+                <div className="tool-card-text">
+                  <h4>GR Comparison Tool</h4>
+                  <p>Compare two GRs or circulars side-by-side to track amendments & superseded rules.</p>
+                </div>
+              </button>
             </div>
           </div>
         )}
@@ -127,13 +173,13 @@ export function Sidebar({
           <div className="tab-pane animate-fade-in">
             <div className="pane-header flex-between">
               <div>
-                <span className="pane-title">Active Knowledge Base</span>
-                <span className="pane-desc">{uniqueDocs.length} PDFs indexed in ChromaDB</span>
+                <span className="pane-title">Knowledge Repository</span>
+                <span className="pane-desc">{uniqueDocs.length} Official GRs & Policies indexed</span>
               </div>
               <button 
                 className="btn btn-primary btn-sm"
                 onClick={onOpenDocumentManager}
-                title="Upload new HTE circular PDF"
+                title="Upload new Government PDF"
               >
                 <UploadCloud size={14} />
                 <span>Upload</span>
@@ -153,7 +199,7 @@ export function Sidebar({
                       <span className="doc-chunks">{doc.totalChunks} chunks</span>
                     </div>
                   </div>
-                  <CheckCircle size={15} className="doc-status-icon" title="Vector status: Ready" />
+                  <CheckCircle size={15} className="doc-status-icon" title="Status: Authenticated" />
                 </div>
               ))}
             </div>
@@ -165,8 +211,8 @@ export function Sidebar({
           <div className="tab-pane animate-fade-in">
             <div className="pane-header flex-between">
               <div>
-                <span className="pane-title">Recent Conversations</span>
-                <span className="pane-desc">Saved session queries</span>
+                <span className="pane-title">Saved Audit History</span>
+                <span className="pane-desc">Officer session reference</span>
               </div>
               {chatHistory.length > 0 && (
                 <button 
@@ -209,9 +255,10 @@ export function Sidebar({
       <div className="sidebar-footer">
         <div className="telemetry-pill">
           <Database size={14} className="text-cyan" />
-          <span>Vector Index: <strong>ChromaDB</strong></span>
+          <span>Repository: <strong>Authenticated HTE DB</strong></span>
         </div>
       </div>
     </aside>
   );
 }
+

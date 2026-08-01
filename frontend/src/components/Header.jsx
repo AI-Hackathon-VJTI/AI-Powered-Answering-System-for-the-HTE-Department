@@ -1,21 +1,22 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { 
   Bot, 
   Sun, 
   Moon, 
   Settings, 
   Plus, 
-  UserCheck, 
-  LogIn, 
   LogOut, 
   Server, 
-  Activity,
   Cpu,
   Database,
   Zap,
   ShieldCheck,
-  Search
+  Globe,
+  UserCheck,
+  Building2,
+  FileCheck
 } from 'lucide-react';
+import { ragService } from '../services/ragService';
 
 export function Header({ 
   user, 
@@ -28,6 +29,20 @@ export function Header({
   onLogout, 
   onNewChat 
 }) {
+  const [selectedLang, setSelectedLang] = useState(ragService.language || 'en');
+  const [selectedRole, setSelectedRole] = useState(ragService.userRole || 'Desk Officer');
+
+  const handleLanguageChange = (lang) => {
+    setSelectedLang(lang);
+    ragService.setLanguage(lang);
+    window.dispatchEvent(new CustomEvent('languageChanged', { detail: lang }));
+  };
+
+  const handleRoleChange = (role) => {
+    setSelectedRole(role);
+    ragService.setUserRole(role);
+  };
+
   return (
     <>
       {/* High-Tech System Telemetry HUD Bar */}
@@ -35,26 +50,26 @@ export function Header({
         <div className="hud-left">
           <div className="hud-stat-item">
             <span className="hud-pulse-light"></span>
-            <span>RAG PIPELINE: <strong>ACTIVE</strong></span>
+            <span>MAHARASHTRA GOVT HTE PORTAL: <strong>ONLINE</strong></span>
           </div>
           <div className="hud-stat-item">
-            <Cpu size={12} className="text-cyan" />
-            <span>EMBEDDINGS: <strong>all-MiniLM-L6-v2 (384d)</strong></span>
+            <Globe size={12} className="text-cyan" />
+            <span>LANG: <strong>{selectedLang === 'mr' ? 'मराठी (Marathi)' : selectedLang === 'hi' ? 'हिंदी (Hindi)' : 'ENGLISH'}</strong></span>
           </div>
           <div className="hud-stat-item">
-            <Database size={12} className="text-cyan" />
-            <span>VECTOR DB: <strong>ChromaDB v0.4</strong></span>
+            <UserCheck size={12} className="text-cyan" />
+            <span>OFFICER ROLE: <strong>{selectedRole}</strong></span>
           </div>
         </div>
 
         <div className="hud-right">
           <div className="hud-stat-item">
-            <Zap size={12} className="text-cyan" />
-            <span>LATENCY: <strong>~240ms</strong></span>
+            <Cpu size={12} className="text-cyan" />
+            <span>EMBEDDINGS: <strong>all-MiniLM-L6-v2 (384d)</strong></span>
           </div>
           <div className="hud-stat-item">
             <ShieldCheck size={12} className="text-cyan" />
-            <span>CONFIDENCE GROUNDING: <strong>STRICT</strong></span>
+            <span>AUTHENTICATED DOCUMENTS ONLY</span>
           </div>
         </div>
       </div>
@@ -64,20 +79,49 @@ export function Header({
         <div className="header-left">
           <div className="brand-container">
             <div className="brand-logo-wrapper">
-              <Bot size={26} className="brand-icon" />
-              <span className="live-dot" title="Vector Engine Online"></span>
+              <Building2 size={26} className="brand-icon" />
+              <span className="live-dot" title="Government RAG Online"></span>
             </div>
             <div className="brand-text">
               <div className="brand-title">
-                <span>HTE Intelligence Assistant</span>
-                <span className="badge badge-cyan">RAG v1.0</span>
+                <span>AI-Powered HTE Department System</span>
+                <span className="badge badge-cyan">SRS Compliant</span>
               </div>
-              <span className="brand-subtitle">Higher & Technical Education Policy Search</span>
+              <span className="brand-subtitle">Maharashtra Government Resolutions & Policy RAG</span>
             </div>
           </div>
         </div>
 
         <div className="header-right">
+          {/* Language Selector Dropdown */}
+          <div className="lang-switcher-pill" title="Change System Language">
+            <Globe size={15} className="text-cyan" />
+            <select 
+              value={selectedLang} 
+              onChange={(e) => handleLanguageChange(e.target.value)}
+              className="lang-select-input"
+            >
+              <option value="en">English</option>
+              <option value="mr">मराठी (Marathi)</option>
+              <option value="hi">हिंदी (Hindi)</option>
+            </select>
+          </div>
+
+          {/* Role Selector Pill */}
+          <div className="role-switcher-pill" title="SRS Section 2.2 User Role">
+            <UserCheck size={15} className="text-cyan" />
+            <select 
+              value={selectedRole} 
+              onChange={(e) => handleRoleChange(e.target.value)}
+              className="role-select-input"
+            >
+              <option value="Desk Officer">Desk Officer (GR Drafter)</option>
+              <option value="Legal Translator">Legal Translator (MR-EN)</option>
+              <option value="Administrative Reviewer">Administrative Reviewer</option>
+              <option value="System Administrator">IT Administrator</option>
+            </select>
+          </div>
+
           {/* API Mode Toggle Pill */}
           <button 
             onClick={onToggleApiMode}
@@ -85,7 +129,7 @@ export function Header({
             title="Toggle between Standalone Mock RAG Engine and Live FastAPI backend"
           >
             <Server size={15} />
-            <span>{apiMode === 'live' ? 'Live FastAPI Backend' : 'Mock RAG Engine'}</span>
+            <span>{apiMode === 'live' ? 'Live FastAPI Backend' : 'Mock Engine'}</span>
             <span className="mode-indicator-dot"></span>
           </button>
 
@@ -111,7 +155,7 @@ export function Header({
               <img src={user.avatar} alt={user.name} className="user-avatar" />
               <div className="user-info-text">
                 <span className="user-name">{user.name}</span>
-                <span className={`role-badge ${user.role}`}>{user.role.toUpperCase()}</span>
+                <span className={`role-badge ${user.role}`}>{selectedRole}</span>
               </div>
               <button className="btn btn-ghost btn-icon logout-btn" onClick={onLogout} title="Sign Out">
                 <LogOut size={16} />
@@ -119,8 +163,8 @@ export function Header({
             </div>
           ) : (
             <button className="btn btn-primary btn-sm" onClick={onOpenAuth}>
-              <LogIn size={16} />
-              <span>Sign In / Register</span>
+              <UserCheck size={16} />
+              <span>Officer Portal</span>
             </button>
           )}
         </div>
@@ -128,3 +172,4 @@ export function Header({
     </>
   );
 }
+

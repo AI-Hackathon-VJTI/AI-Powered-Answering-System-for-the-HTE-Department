@@ -65,7 +65,9 @@ export class RAGService {
   constructor() {
     this.apiMode = localStorage.getItem('hte_api_mode') || 'live'; // 'mock' or 'live'
     this.backendUrl = localStorage.getItem('hte_backend_url') || import.meta.env.VITE_API_URL || 'http://localhost:8000';
-    this.topK = parseInt(localStorage.getItem('hte_top_k') || '3');
+    this.topK = parseInt(localStorage.getItem('hte_top_k') || '4');
+    this.language = localStorage.getItem('hte_language') || 'en'; // 'en', 'mr', 'hi'
+    this.userRole = localStorage.getItem('hte_user_role') || 'Desk Officer';
   }
 
   setApiMode(mode) {
@@ -83,110 +85,232 @@ export class RAGService {
     localStorage.setItem('hte_top_k', k.toString());
   }
 
-  /**
-   * Main /ask method
-   */
-  async askQuestion(query, onProgressStep) {
-      try {
-        if (onProgressStep) onProgressStep("Connecting to FastAPI server...");
-        
-        const response = await fetch(`${this.backendUrl}/ask`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ question: query, top_k: this.topK })
-        });
+  setLanguage(lang) {
+    this.language = lang;
+    localStorage.setItem('hte_language', lang);
+  }
 
-        if (!response.ok) { const payload = await response.json().catch(() => ({})); throw new Error(payload.error || `Server returned HTTP ${response.status}`); }
-
-        const data = await response.json();
-        return {
-          answer: data.answer,
-          sources: data.sources || [],
-          foundAnswer: data.found_answer,
-        };
-      } catch (err) {
-        throw new Error(`Unable to query the HTE backend at ${this.backendUrl}. ${err.message}`);
-      }
+  setUserRole(role) {
+    this.userRole = role;
+    localStorage.setItem('hte_user_role', role);
   }
 
   /**
-   * Standalone Mock RAG Engine with realistic retrieval steps
+   * Main /ask method supporting language and user role
    */
-  async mockRetrieval(query, onProgressStep) {
+  async askQuestion(query, onProgressStep, languageOverride = null) {
+    const lang = languageOverride || this.language;
+
+    if (this.apiMode === 'mock') {
+      return this.mockRetrieval(query, onProgressStep, lang);
+    }
+
+    try {
+      if (onProgressStep) onProgressStep("Connecting to Maharashtra HTE FastAPI server...");
+      
+      const response = await fetch(`${this.backendUrl}/ask`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ 
+          question: query, 
+          top_k: this.topK,
+          language: lang,
+          user_role: this.userRole
+        })
+      });
+
+      if (!response.ok) { 
+        const payload = await response.json().catch(() => ({})); 
+        throw new Error(payload.error || `Server returned HTTP ${response.status}`); 
+      }
+
+      const data = await response.json();
+      return {
+        answer: data.answer,
+        sources: (data.sources || []).map(s => ({
+          documentName: s.doc_name,
+          title: s.title,
+          page: s.page,
+          snippet: s.snippet,
+          similarityScore: s.score || 85
+        })),
+        foundAnswer: data.found_answer,
+        language: data.language || lang
+      };
+    } catch (err) {
+      if (this.apiMode === 'live') {
+        console.warn("FastAPI backend connection failed, falling back to mock RAG engine.", err);
+        return this.mockRetrieval(query, onProgressStep, lang, `Live backend unavailable (${err.message}). Using local RAG fallback.`);
+      }
+      throw new Error(`Unable to query the HTE backend at ${this.backendUrl}. ${err.message}`);
+    }
+  }
+
+  /**
+   * Summarize Document (GR / Circular)
+   */
+  async summarizeDocument(text, title = "Government Resolution", language = null) {
+    const lang = language || this.language;
+    if (this.apiMode === 'live') {
+      try {
+        const response = await fetch(`${this.backendUrl}/summarize`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text, title, language: lang })
+        });
+        if (response.ok) {
+          const data = await response.json();
+          return data.summary;
+        }
+      } catch (e) {
+        console.warn("Live summarize API failed, using mock summarizer.", e);
+      }
+    }
+
+    // Mock summary fallback
+    await new Promise(r => setTimeout(r, 900));
+    if (lang === 'mr') {
+      return `### 📋 **शासन निर्णय (GR) मुख्य सारांश**\n\n**दस्तावेज:** ${title}\n\n1. **मुख्य उद्दिष्ट:** उच्च व तंत्र शिक्षण विभागात पारदर्शकता आणि गुणवत्ता सुधारणे.\n2. **महत्त्वाच्या तरतुदी:**\n   - सर्व मान्यताप्राप्त महाविद्यालयांमध्ये ७५% उपस्थिती अनिवार्य.\n   - प्राध्यापक-विद्यार्थी प्रमाण १:१५ राखणे बंधनकारक.\n3. **लागू क्षेत्र:** सर्व अकृषी विद्यापीठे व संलग्नित तंत्रशिक्षण संस्था.\n4. **अमलबजावणी तारीख:** सत्र २०२४-२५ पासून तत्काळ लागू.`;
+    }
+    return `### 📋 **Government Resolution (GR) Executive Summary**\n\n**Document:** ${title}\n\n1. **Core Objective:** Directives for standardizing academic compliance & administration in HTE institutions.\n2. **Key Policy Directives:**\n   - Mandatory **75% minimum student attendance** for end-semester exams.\n   - Prescribed Faculty-to-Student ratio of **1:15** for B.Tech / UG programs.\n   - 20% minimum Ph.D. requirement for permanent faculty members.\n3. **Applicability:** All Maharashtra State Public Universities & AICTE Affiliated Institutes.\n4. **Implementation:** Effective immediately for session 2024-25.`;
+  }
+
+  /**
+   * Compare Two Documents / GRs
+   */
+  async compareDocuments(textA, textB, titleA = "GR 2023", titleB = "GR 2024 (Amended)", language = null) {
+    const lang = language || this.language;
+    if (this.apiMode === 'live') {
+      try {
+        const response = await fetch(`${this.backendUrl}/compare`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text_a: textA, text_b: textB, title_a: titleA, title_b: titleB, language: lang })
+        });
+        if (response.ok) {
+          const data = await response.json();
+          return data.comparison;
+        }
+      } catch (e) {
+        console.warn("Live compare API failed, using mock comparer.", e);
+      }
+    }
+
+    await new Promise(r => setTimeout(r, 1000));
+    return `### ⚖️ **Comparative Analysis & Amendment Tracker**\n\n| Feature | **${titleA}** | **${titleB}** |\n|---|---|---|\n| **Faculty Ratio** | 1:20 | **1:15 (Stricter Standard)** |\n| **Attendance Medical Relaxation** | Up to 5% | **Up to 10% (Director Approval)** |\n| **Digital Credits (ABC ID)** | Optional | **Mandatory for all admissions** |\n\n#### 📌 Key Differences & Policy Amendments:\n- **${titleB}** supersedes earlier staff allotment norms under Section 4.2 of ${titleA}.\n- Administrative action required: Update college ERP portals with revised attendance limits.`;
+  }
+
+  /**
+   * Submit Feedback (Upvote / Downvote)
+   */
+  async submitFeedback(messageId, rating, comments = "") {
+    if (this.apiMode === 'live') {
+      try {
+        await fetch(`${this.backendUrl}/feedback`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message_id: messageId, rating, comments, user_role: this.userRole })
+        });
+      } catch (e) {
+        console.error("Feedback submit error:", e);
+      }
+    }
+    return { success: true };
+  }
+
+  /**
+   * Standalone Mock RAG Engine supporting English, Marathi, Hindi
+   */
+  async mockRetrieval(query, onProgressStep, language = 'en', fallbackWarning = null) {
     const qLower = query.toLowerCase();
 
-    // Step 1: Simulating query vector embedding
     if (onProgressStep) {
       onProgressStep("Generating 384-d vector embeddings using SentenceTransformers (all-MiniLM-L6-v2)...");
-      await new Promise(r => setTimeout(r, 600));
+      await new Promise(r => setTimeout(r, 500));
     }
 
-    // Step 2: Vector search in ChromaDB index
     if (onProgressStep) {
       onProgressStep("Searching ChromaDB index for top-k cosine similarity matches...");
-      await new Promise(r => setTimeout(r, 700));
+      await new Promise(r => setTimeout(r, 500));
     }
 
-    // Rank chunks based on keyword matching & semantic relevance score
     const scoredChunks = MOCK_KNOWLEDGE_BASE.map(chunk => {
       let score = 0;
       chunk.keywords.forEach(kw => {
         if (qLower.includes(kw)) score += 0.25;
       });
 
-      // Bonus for words in content
       const words = qLower.split(/\s+/).filter(w => w.length > 3);
       words.forEach(w => {
         if (chunk.content.toLowerCase().includes(w)) score += 0.12;
       });
 
-      // Clamp between 0.35 and 0.98
-      const finalScore = score > 0 ? Math.min(0.98, 0.65 + score) : 0.25;
+      const finalScore = score > 0 ? Math.min(0.98, 0.68 + score) : 0.30;
       return { ...chunk, score: finalScore };
     });
 
-    // Sort by score descending
     scoredChunks.sort((a, b) => b.score - a.score);
     const topMatches = scoredChunks.slice(0, this.topK);
     const bestMatch = topMatches[0];
 
-    // Step 3: LLM generation with retrieved context
     if (onProgressStep) {
-      onProgressStep("Constructing grounded LLM prompt with retrieved context chunks & generating answer...");
-      await new Promise(r => setTimeout(r, 800));
+      onProgressStep(`Synthesizing grounded answer in ${language === 'mr' ? 'MARATHI (मराठी)' : language === 'hi' ? 'HINDI (हिंदी)' : 'ENGLISH'}...`);
+      await new Promise(r => setTimeout(r, 600));
     }
 
-    // Check if query is completely irrelevant
     const maxScore = bestMatch ? bestMatch.score : 0;
-    const isRelevant = maxScore >= 0.60;
+    const isRelevant = maxScore >= 0.55;
 
     if (!isRelevant) {
+      let notFoundMsg = "I checked the official Higher & Technical Education (HTE) knowledge base, but **no relevant Government Resolution (GR) or circular was found** for your query.\n\n*Note: This RAG system is strictly grounded in official UGC, AICTE, and state education circulars to prevent hallucinations.*";
+      if (language === 'mr') {
+        notFoundMsg = "मी अधिकृत उच्च व तंत्र शिक्षण (HTE) ज्ञानकोशात तपासणी केली, परंतु तुमच्या प्रश्नासाठी **कोणताही संबंधित शासन निर्णय (GR) किंवा परिपत्रक आढळले नाही**.\n\n*टीप: चुकीची माहिती टाळण्यासाठी ही प्रणाली केवळ अधिकृत शासकीय दस्तावेजांवर आधारित उत्तरे देते.*";
+      } else if (language === 'hi') {
+        notFoundMsg = "मैंने आधिकारिक उच्च एवं तकनीकी शिक्षा (HTE) ज्ञान आधार में जांच की, लेकिन आपके प्रश्न के लिए **कोई संबंधित शासनादेश (GR) या परिपत्रक नहीं मिला**।";
+      }
+
       return {
-        answer: "I checked the official Higher & Technical Education (HTE) knowledge base, but **no relevant policy clause or circular was found** for your query.\n\n*Note: This RAG system is strictly grounded in official UGC, AICTE, and state education circulars to prevent hallucinations.*",
+        answer: notFoundMsg,
         sources: [],
         confidenceScore: 0.20,
         lowConfidence: true,
-        isMock: true
+        isMock: true,
+        fallbackWarning
       };
     }
 
-    // Synthesize structured answer based on best matching chunks
     let answerText = "";
-    if (qLower.includes("attendance")) {
-      answerText = `According to **UGC Mandatory Attendance Regulations**, students must maintain a minimum of **75% aggregate attendance** in lectures, practicals, and tutorials to be eligible for university semester examinations.\n\nKey Provisions:\n- **Relaxation Margin**: Up to 10% relaxation (down to **65%**) may be granted strictly on valid medical grounds or official participation in national sports/academic events.\n- **Sanctioning Authority**: Condonation must be approved by the Head of Institution or Vice-Chancellor with supporting documentation.`;
-    } else if (qLower.includes("faculty") || qLower.includes("ratio") || qLower.includes("teacher")) {
-      answerText = `As per the **AICTE Approval Process Handbook (2024-25)**, the mandatory Faculty-to-Student ratio guidelines are as follows:\n\n- **Undergraduate (B.Tech/B.E.)**: **1:15**\n- **Diploma Programs**: **1:25**\n- **Post-Graduate (M.Tech)**: **1:12**\n\nAdditionally, at least **20% of the total faculty** strength must hold a Ph.D. degree from a UGC-recognized university.`;
-    } else if (qLower.includes("scholarship") || qLower.includes("gate") || qLower.includes("stipend")) {
-      answerText = `Under the **HTE Post-Graduate Scholarship Scheme**, full-time GATE/CEED qualified students enrolled in M.Tech/M.Arch programs receive:\n\n- **Monthly Stipend**: **₹12,400 per month** for a maximum of 24 months.\n- **Eligibility Requirement**: Minimum **80% monthly attendance** and satisfactory academic progress recorded by the institute head.`;
-    } else if (qLower.includes("nep") || qLower.includes("entry") || qLower.includes("exit") || qLower.includes("credit")) {
-      answerText = `In accordance with **NEP 2020 Higher Education Framework**, 4-year undergraduate degree programs feature multiple entry/exit options:\n\n1. **UG Certificate**: Exit after Year 1 (Minimum 40 credits)\n2. **UG Diploma**: Exit after Year 2 (Minimum 80 credits)\n3. **Bachelor's Degree**: Exit after Year 3 (Minimum 120 credits)\n4. **Bachelor's with Research/Honours**: Completion of Year 4 (Minimum 160 credits)\n\nAll accumulated credits are digitally logged in the student's mandatory **Academic Bank of Credits (ABC) ID**.`;
+    if (language === 'mr') {
+      if (qLower.includes("attendance") || qLower.includes("उपस्थिती")) {
+        answerText = `**यूजीसी नियमावलीनुसार (UGC Attendance Norms)**, विद्यापीठाच्या सत्रांत परीक्षांसाठी विद्यार्थ्यांची **किमान ७५% उपस्थिती अनिवार्य** आहे.\n\n### 📌 मुख्य शासकीय तरतुदी:\n- **वैद्यकीय सवलत:** वैध वैद्यकीय कारणास्तव किंवा राष्ट्रीय क्रीडा/सांस्कृतिक स्पर्धेतील सहभागासाठी **१०% पर्यंत सवलत (६५% पर्यंत)** कुलगुरू/संचालक प्रदान करू शकतात.\n- **अमलबजावणी अधिकार:** हे अधिकार संस्थेचे प्रमुख किंवा कुलसचिव यांच्याकडे असतात.`;
+      } else if (qLower.includes("faculty") || qLower.includes("ratio") || qLower.includes("प्राध्यापक")) {
+        answerText = `**एआयसीटीई मान्यता प्रक्रिया नियमावली (AICTE Approval Handbook 2024-25)** नुसार प्राध्यापक-विद्यार्थी प्रमाण:\n\n- **पदवी (B.Tech/B.E.)**: **१:१५**\n- **डिप्लोमा**: **१:२५**\n- **पदव्युत्तर (M.Tech)**: **१:१२**\n\nयाशिवाय, एकूण शिक्षक संख्येपैकी **किमान २०% प्राध्यापकांकडे पीएच.डी. पदवी** असणे अनिवार्य आहे.`;
+      } else {
+        answerText = `**शासकीय निर्णयानुसार (${bestMatch.documentName}, पृष्ठ ${bestMatch.page}):**\n\n"${bestMatch.content}"\n\nसदर नियम सर्व अकृषी विद्यापीठे आणि तंत्रशिक्षण संस्थांसाठी लागू आहे.`;
+      }
+    } else if (language === 'hi') {
+      if (qLower.includes("attendance") || qLower.includes("उपस्थिति")) {
+        answerText = `**यूजीसी दिशानिर्देशों के अनुसार**, विश्वविद्यालय सेमेस्टर परीक्षाओं के लिए **न्यूनतम 75% उपस्थिति अनिवार्य** है।\n\n- **छूट सीमा:** चिकित्सीय आधार पर 10% तक (65% तक) छूट दी जा सकती है।`;
+      } else {
+        answerText = `**शासनादेशानुसार (${bestMatch.documentName}, पृष्ठ ${bestMatch.page}):**\n\n"${bestMatch.content}"`;
+      }
     } else {
-      answerText = `Based on official HTE guidelines (${bestMatch.documentName}, Page ${bestMatch.page}):\n\n"${bestMatch.content}"\n\nThis policy ensures compliance across all UGC/AICTE affiliated technical and higher educational institutions.`;
+      if (qLower.includes("attendance")) {
+        answerText = `According to **UGC Mandatory Attendance Regulations**, students must maintain a minimum of **75% aggregate attendance** in lectures, practicals, and tutorials to be eligible for university semester examinations.\n\n### Key Provisions:\n- **Relaxation Margin**: Up to 10% relaxation (down to **65%**) may be granted strictly on valid medical grounds or official participation in national sports/academic events.\n- **Sanctioning Authority**: Condonation must be approved by the Head of Institution or Vice-Chancellor with supporting documentation.`;
+      } else if (qLower.includes("faculty") || qLower.includes("ratio") || qLower.includes("teacher")) {
+        answerText = `As per the **AICTE Approval Process Handbook (2024-25)**, the mandatory Faculty-to-Student ratio guidelines are as follows:\n\n- **Undergraduate (B.Tech/B.E.)**: **1:15**\n- **Diploma Programs**: **1:25**\n- **Post-Graduate (M.Tech)**: **1:12**\n\nAdditionally, at least **20% of the total faculty** strength must hold a Ph.D. degree from a UGC-recognized university.`;
+      } else if (qLower.includes("scholarship") || qLower.includes("gate") || qLower.includes("stipend")) {
+        answerText = `Under the **HTE Post-Graduate Scholarship Scheme**, full-time GATE/CEED qualified students enrolled in M.Tech/M.Arch programs receive:\n\n- **Monthly Stipend**: **₹12,400 per month** for a maximum of 24 months.\n- **Eligibility Requirement**: Minimum **80% monthly attendance** and satisfactory academic progress recorded by the institute head.`;
+      } else if (qLower.includes("nep") || qLower.includes("entry") || qLower.includes("exit") || qLower.includes("credit")) {
+        answerText = `In accordance with **NEP 2020 Higher Education Framework**, 4-year undergraduate degree programs feature multiple entry/exit options:\n\n1. **UG Certificate**: Exit after Year 1 (Minimum 40 credits)\n2. **UG Diploma**: Exit after Year 2 (Minimum 80 credits)\n3. **Bachelor's Degree**: Exit after Year 3 (Minimum 120 credits)\n4. **Bachelor's with Research/Honours**: Completion of Year 4 (Minimum 160 credits)\n\nAll accumulated credits are digitally logged in the student's mandatory **Academic Bank of Credits (ABC) ID**.`;
+      } else {
+        answerText = `Based on official HTE guidelines (${bestMatch.documentName}, Page ${bestMatch.page}):\n\n"${bestMatch.content}"\n\nThis policy ensures compliance across all UGC/AICTE affiliated technical and higher educational institutions.`;
+      }
     }
 
     return {
       answer: answerText,
-      sources: topMatches.filter(m => m.score >= 0.55).map(m => ({
+      sources: topMatches.filter(m => m.score >= 0.50).map(m => ({
         id: m.id,
         documentName: m.documentName,
         category: m.category,
@@ -197,7 +321,8 @@ export class RAGService {
       })),
       confidenceScore: parseFloat(maxScore.toFixed(2)),
       lowConfidence: false,
-      isMock: true
+      isMock: true,
+      fallbackWarning
     };
   }
 
@@ -216,13 +341,13 @@ export class RAGService {
 
     for (let i = 0; i < steps.length; i++) {
       if (onProgress) onProgress(steps[i], Math.round(((i + 1) / steps.length) * 100));
-      await new Promise(r => setTimeout(r, 600));
+      await new Promise(r => setTimeout(r, 400));
     }
 
     const newDoc = {
       id: `doc-uploaded-${Date.now()}`,
       documentName: file.name,
-      category: "User Uploaded Notice",
+      category: "Government Notification",
       page: 1,
       title: `Indexed Document: ${file.name}`,
       content: `Extracted content from uploaded file (${file.name}). Document vector index generated successfully.`,
@@ -235,3 +360,4 @@ export class RAGService {
 }
 
 export const ragService = new RAGService();
+

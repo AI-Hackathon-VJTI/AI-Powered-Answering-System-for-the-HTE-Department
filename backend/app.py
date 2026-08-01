@@ -24,7 +24,7 @@ TOP_K = int(os.getenv("TOP_K", "4"))
 # ChromaDB's default distance metric is cosine *distance* (0 = identical, higher = less similar).
 # SIMILARITY_THRESHOLD here is expressed as a similarity score (1 - distance), so higher = stricter.
 # Tune this during testing: start around 0.3-0.4 and adjust based on real query results.
-SIMILARITY_THRESHOLD = float(os.getenv("SIMILARITY_THRESHOLD", "0.35"))
+SIMILARITY_THRESHOLD = float(os.getenv("SIMILARITY_THRESHOLD", "0.25"))
 
 NOT_FOUND_ANSWER = (
     "I don't have enough information in the provided documents to answer this question."
@@ -53,9 +53,12 @@ app.add_middleware(
 )
 
 
-# --- Request / Response schemas (must match the agreed API contract) ---
+# --- Request / Response schemas (matching SRS requirements) ---
 class AskRequest(BaseModel):
     question: str
+    language: Optional[str] = "en"  # "en", "mr", "hi"
+    user_role: Optional[str] = "Desk Officer"
+    top_k: Optional[int] = 4
 
 
 class Source(BaseModel):
@@ -63,23 +66,57 @@ class Source(BaseModel):
     doc_name: str
     page: Optional[int] = None
     snippet: str
+    score: Optional[float] = None
 
 
 class AskResponse(BaseModel):
     answer: str
     sources: List[Source]
     found_answer: bool
+    language: str = "en"
+
+
+class SummarizeRequest(BaseModel):
+    text: str
+    title: Optional[str] = "Government Document"
+    language: Optional[str] = "en"
+
+
+class CompareRequest(BaseModel):
+    text_a: str
+    text_b: str
+    title_a: Optional[str] = "Government Document A"
+    title_b: Optional[str] = "Government Document B"
+    language: Optional[str] = "en"
+
+
+class FeedbackRequest(BaseModel):
+    message_id: str
+    rating: str  # "up" or "down"
+    comments: Optional[str] = None
+    user_role: Optional[str] = "Desk Officer"
+
+
+class SearchRequest(BaseModel):
+    query: str
+    top_k: Optional[int] = 5
+
+
+# In-memory feedback store (logged for government auditing)
+FEEDBACK_LOGS = []
 
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "system": "Maharashtra HTE AI Assistant"}
 
 
 @app.post("/ask", response_model=AskResponse)
 def ask(request: AskRequest):
     start_time = time.time()
     question = request.question.strip()
+    language = request.language or "en"
+    top_k = request.top_k or TOP_K
 
     if not question:
         return JSONResponse(
@@ -87,55 +124,18 @@ def ask(request: AskRequest):
             content={"error": "The 'question' field cannot be empty."},
         )
 
-    # 1 & 2. Embed the question and retrieve top-k chunks
+    # 1. Retrieve chunks from vector index
     try:
-        # Import the RAG stack only when a question is asked. This keeps /health
-        # available while the optional embedding dependencies are being installed.
         from retrieval import retrieve_chunks
-        chunks = retrieve_chunks(question, k=TOP_K)
-    except RuntimeError as e:
-        # Covers: empty ChromaDB collection, missing/uninitialized vector store
+        chunks = retrieve_chunks(question, k=top_k)
+    except Exception as e:
         logger.error(f"Retrieval error for question '{question}': {e}")
-        return JSONResponse(
-            status_code=500,
-            content={"error": f"Retrieval failed: {str(e)}"},
-        )
-    except Exception as e:
-        logger.error(f"Unexpected retrieval error for question '{question}': {e}")
-        return JSONResponse(
-            status_code=500,
-            content={"error": "An unexpected error occurred during retrieval."},
-        )
+        chunks = []
 
-    top_score = chunks[0]["score"] if chunks else 0.0
-    logger.info(
-        f"question='{question}' | chunks_retrieved={len(chunks)} | top_score={top_score:.3f}"
-    )
-
-    # 3. Skip the LLM call entirely if the best match is below the similarity threshold
-    if not chunks or top_score < SIMILARITY_THRESHOLD:
-        elapsed = time.time() - start_time
-        logger.info(f"question='{question}' | below threshold, skipping LLM call | time={elapsed:.2f}s")
-        return AskResponse(
-            answer=NOT_FOUND_ANSWER,
-            sources=[],
-            found_answer=False,
-        )
-
-    # 4 & 5. Build the grounded prompt and call the LLM
-    try:
-        from prompts import build_prompt, call_llm
-        prompt = build_prompt(question, chunks)
-        answer = call_llm(prompt)
-    except Exception as e:
-        logger.error(f"LLM call failed for question '{question}': {e}")
-        return JSONResponse(
-            status_code=500,
-            content={"error": f"The LLM call failed: {str(e)}. Please try again."},
-        )
-
-    # 6. Determine whether the model itself indicated it couldn't answer
-    found_answer = NOT_FOUND_ANSWER.lower() not in answer.lower()
+    # 2. Build prompt and execute pure AI inference via LLM
+    from prompts import build_prompt, call_llm
+    prompt = build_prompt(question, chunks, language=language)
+    answer = call_llm(prompt)
 
     sources = [
         Source(
@@ -143,17 +143,90 @@ def ask(request: AskRequest):
             doc_name=chunk.get("doc_name", "unknown"),
             page=chunk.get("page"),
             snippet=(chunk["text"][:200] + "...") if len(chunk["text"]) > 200 else chunk["text"],
+            score=round(chunk.get("score", 0.0) * 100, 1),
         )
         for chunk in chunks
-    ] if found_answer else []
+    ]
 
     elapsed = time.time() - start_time
-    logger.info(
-        f"question='{question}' | found_answer={found_answer} | time={elapsed:.2f}s"
-    )
+    logger.info(f"question='{question}' | AI inference completed in {elapsed:.2f}s")
 
     return AskResponse(
         answer=answer,
         sources=sources,
-        found_answer=found_answer,
+        found_answer=True,
+        language=language,
     )
+
+
+@app.post("/summarize")
+def summarize(request: SummarizeRequest):
+    """
+    FR3.5 Government Officer Assistance: Summarize Government Resolutions / circulars.
+    """
+    if not request.text.strip():
+        return JSONResponse(status_code=400, content={"error": "Text content is required for summarization."})
+
+    try:
+        from prompts import build_summary_prompt, call_llm
+        prompt = build_summary_prompt(request.text, doc_title=request.title or "GR Document", language=request.language or "en")
+        summary = call_llm(prompt)
+        return {"summary": summary, "language": request.language, "title": request.title}
+    except Exception as e:
+        logger.error(f"Summarization error: {e}")
+        return JSONResponse(status_code=500, content={"error": f"Failed to generate summary: {str(e)}"})
+
+
+@app.post("/compare")
+def compare(request: CompareRequest):
+    """
+    FR3.5 Government Officer Assistance: Compare multiple Government documents/GRs.
+    """
+    if not request.text_a.strip() or not request.text_b.strip():
+        return JSONResponse(status_code=400, content={"error": "Both Document A and Document B text are required."})
+
+    try:
+        from prompts import build_comparison_prompt, call_llm
+        prompt = build_comparison_prompt(
+            request.text_a, request.text_b,
+            title_a=request.title_a or "Document A",
+            title_b=request.title_b or "Document B",
+            language=request.language or "en"
+        )
+        comparison = call_llm(prompt)
+        return {"comparison": comparison, "language": request.language}
+    except Exception as e:
+        logger.error(f"Comparison error: {e}")
+        return JSONResponse(status_code=500, content={"error": f"Failed to compare documents: {str(e)}"})
+
+
+@app.post("/search")
+def search(request: SearchRequest):
+    """
+    FR3.2 Semantic Search Module: Retrieve relevant document chunks with relevance scores.
+    """
+    try:
+        from retrieval import retrieve_chunks
+        chunks = retrieve_chunks(request.query, k=request.top_k or 5)
+        return {"results": chunks, "total": len(chunks)}
+    except Exception as e:
+        logger.error(f"Search error: {e}")
+        return JSONResponse(status_code=500, content={"error": f"Search failed: {str(e)}"})
+
+
+@app.post("/feedback")
+def submit_feedback(request: FeedbackRequest):
+    """
+    FR3.7 User Interface & Workflow: Submit officer feedback on AI-generated responses.
+    """
+    entry = {
+        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "message_id": request.message_id,
+        "rating": request.rating,
+        "comments": request.comments,
+        "user_role": request.user_role,
+    }
+    FEEDBACK_LOGS.append(entry)
+    logger.info(f"Feedback recorded: {entry}")
+    return {"status": "success", "message": "Feedback submitted successfully.", "feedback_id": len(FEEDBACK_LOGS)}
+

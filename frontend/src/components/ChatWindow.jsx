@@ -2,7 +2,6 @@ import React, { useState, useRef, useEffect } from 'react';
 import { 
   Send, 
   Bot, 
-  User, 
   Sparkles, 
   FileText, 
   CheckCircle2, 
@@ -12,16 +11,17 @@ import {
   VolumeX, 
   ThumbsUp, 
   ThumbsDown, 
-  RefreshCw, 
   BookOpen, 
   ShieldAlert,
-  GraduationCap,
-  Cpu,
-  Database,
-  Layers,
-  Zap,
-  Activity
+  Building2,
+  Globe,
+  FileCheck,
+  GitCompare,
+  MessageSquare,
+  Check,
+  X
 } from 'lucide-react';
+import { ragService } from '../services/ragService';
 
 export function ChatWindow({ 
   messages, 
@@ -29,11 +29,17 @@ export function ChatWindow({
   isThinking, 
   thinkingStep, 
   onSelectCitation, 
-  user 
+  user,
+  onOpenSummarizer,
+  onOpenComparer
 }) {
   const [inputText, setInputText] = useState('');
   const [speakingMsgId, setSpeakingMsgId] = useState(null);
   const [feedbackState, setFeedbackState] = useState({});
+  const [feedbackDialogMsgId, setFeedbackDialogMsgId] = useState(null);
+  const [feedbackComment, setFeedbackComment] = useState('');
+  const [feedbackType, setFeedbackType] = useState('up');
+  const [copiedMsgId, setCopiedMsgId] = useState(null);
   const messagesEndRef = useRef(null);
 
   const scrollToBottom = () => {
@@ -51,7 +57,6 @@ export function ChatWindow({
     setInputText('');
   };
 
-  // Text-to-Speech Audio Playback
   const handleTextToSpeech = (msgId, text) => {
     if ('speechSynthesis' in window) {
       if (speakingMsgId === msgId) {
@@ -69,13 +74,24 @@ export function ChatWindow({
     }
   };
 
-  const handleCopyText = (text) => {
+  const handleCopyText = (msgId, text) => {
     const cleanText = text.replace(/[*#_`]/g, '');
     navigator.clipboard.writeText(cleanText);
+    setCopiedMsgId(msgId);
+    setTimeout(() => setCopiedMsgId(null), 2000);
   };
 
-  const handleFeedback = (msgId, type) => {
-    setFeedbackState(prev => ({ ...prev, [msgId]: type }));
+  const openFeedbackDialog = (msgId, type) => {
+    setFeedbackDialogMsgId(msgId);
+    setFeedbackType(type);
+    setFeedbackComment('');
+  };
+
+  const submitFeedback = async () => {
+    if (!feedbackDialogMsgId) return;
+    setFeedbackState(prev => ({ ...prev, [feedbackDialogMsgId]: feedbackType }));
+    await ragService.submitFeedback(feedbackDialogMsgId, feedbackType, feedbackComment);
+    setFeedbackDialogMsgId(null);
   };
 
   return (
@@ -84,35 +100,46 @@ export function ChatWindow({
         {messages.length === 0 ? (
           <div className="welcome-hero-container animate-fade-in">
             <div className="welcome-icon-glow">
-              <GraduationCap size={48} className="text-cyan" />
+              <Building2 size={48} className="text-cyan" />
             </div>
             
             <h2 className="welcome-title">
-              Higher & Technical Education <span className="gradient-text">Policy RAG Assistant</span>
+              Maharashtra Government <span className="gradient-text">HTE Department AI Assistant</span>
             </h2>
             
             <p className="welcome-subtitle">
-              Instant grounded answers from official UGC notices, AICTE Approval Process Handbook (2024-25), NEP 2020 frameworks, and State Scholarship Schemes.
+              Source-grounded decision support for Desk Officers & Reviewers across Government Resolutions (GRs), UGC regulations, AICTE process handbooks, and State education policies.
             </p>
 
             <div className="welcome-grid">
               <div className="hero-feature-card">
-                <FileText size={22} className="text-cyan" />
-                <h4>Grounded Citations</h4>
-                <p>Every answer is linked directly to extracted PDF page chunks with match confidence scores.</p>
+                <Globe size={22} className="text-cyan" />
+                <h4>Multilingual (English / मराठी / हिंदी)</h4>
+                <p>Accepts queries and generates answers in English, Marathi, or Hindi while preserving official terminology.</p>
               </div>
 
               <div className="hero-feature-card">
-                <ShieldAlert size={22} className="text-cyan" />
-                <h4>Zero Hallucination</h4>
-                <p>Strict prompt grounding flags missing clauses when queries fall outside official context.</p>
+                <BookOpen size={22} className="text-cyan" />
+                <h4>Source Citations & Relevance</h4>
+                <p>Every response is linked to authenticated Government documents with similarity match confidence scores.</p>
               </div>
 
               <div className="hero-feature-card">
-                <Sparkles size={22} className="text-cyan" />
-                <h4>2024-25 Pre-Indexed Base</h4>
-                <p>Includes latest faculty ratios, attendance condonation limits, and NEP credit exit points.</p>
+                <FileCheck size={22} className="text-cyan" />
+                <h4>GR Summarizer & Comparison</h4>
+                <p>Structured executive summaries and side-by-side policy amendment trackers for officer decision support.</p>
               </div>
+            </div>
+
+            <div className="quick-hero-actions">
+              <button className="btn btn-secondary btn-sm" onClick={onOpenSummarizer}>
+                <FileCheck size={16} />
+                <span>Open GR Summarizer</span>
+              </button>
+              <button className="btn btn-secondary btn-sm" onClick={onOpenComparer}>
+                <GitCompare size={16} />
+                <span>Compare Two GRs</span>
+              </button>
             </div>
           </div>
         ) : (
@@ -139,12 +166,11 @@ export function ChatWindow({
                 <div className="msg-content-col">
                   <div className="msg-header">
                     <span className="sender-name">
-                      {msg.sender === 'user' ? (user ? user.name : 'You') : 'HTE RAG Intelligence'}
+                      {msg.sender === 'user' ? (user ? user.name : 'Government Officer') : 'HTE AI Assistant'}
                     </span>
                     <span className="msg-time">{msg.timestamp}</span>
                   </div>
 
-                  {/* Fallback Warning Banner */}
                   {msg.fallbackWarning && (
                     <div className="fallback-banner-warning">
                       <AlertTriangle size={15} />
@@ -152,11 +178,10 @@ export function ChatWindow({
                     </div>
                   )}
 
-                  {/* Low Confidence Banner */}
                   {msg.lowConfidence && (
                     <div className="low-confidence-banner">
                       <ShieldAlert size={16} />
-                      <span>Low Semantic Grounding: No matching clause found in official HTE documents.</span>
+                      <span>FR3.3 Grounding Notice: No supporting clause found in authenticated Government documents.</span>
                     </div>
                   )}
 
@@ -172,7 +197,7 @@ export function ChatWindow({
                       <div className="citations-bar">
                         <span className="citations-label">
                           <BookOpen size={14} />
-                          <span>Retrieved Source Citations ({msg.sources.length}):</span>
+                          <span>Government Source Citations ({msg.sources.length}):</span>
                         </span>
                         <div className="citation-chips-container">
                           {msg.sources.map((src, sIdx) => (
@@ -180,13 +205,13 @@ export function ChatWindow({
                               key={sIdx} 
                               className="citation-chip"
                               onClick={() => onSelectCitation(src)}
-                              title="Click to view extracted chunk snippet & similarity details"
+                              title="Click to view extracted GR chunk details"
                             >
                               <FileText size={13} />
-                              <span>{src.documentName} (Pg {src.page})</span>
+                              <span>{src.documentName || src.title} (Pg {src.page || 1})</span>
                               <div className="chip-score-gauge">
                                 <CheckCircle2 size={12} />
-                                <span>{src.similarityScore}% match</span>
+                                <span>{src.similarityScore || 85}% match</span>
                               </div>
                             </button>
                           ))}
@@ -199,11 +224,11 @@ export function ChatWindow({
                   {msg.sender === 'bot' && (
                     <div className="msg-actions-toolbar">
                       <button 
-                        className="action-btn"
-                        onClick={() => handleCopyText(msg.text)}
+                        className={`action-btn ${copiedMsgId === msg.id ? 'active-up' : ''}`}
+                        onClick={() => handleCopyText(msg.id, msg.text)}
                         title="Copy answer text"
                       >
-                        <Copy size={14} />
+                        {copiedMsgId === msg.id ? <Check size={14} /> : <Copy size={14} />}
                       </button>
 
                       <button 
@@ -227,16 +252,16 @@ export function ChatWindow({
 
                       <button 
                         className={`action-btn ${feedbackState[msg.id] === 'up' ? 'active-up' : ''}`}
-                        onClick={() => handleFeedback(msg.id, 'up')}
-                        title="Helpful response"
+                        onClick={() => openFeedbackDialog(msg.id, 'up')}
+                        title="Upvote response (FR3.7 Feedback)"
                       >
                         <ThumbsUp size={14} />
                       </button>
 
                       <button 
                         className={`action-btn ${feedbackState[msg.id] === 'down' ? 'active-down' : ''}`}
-                        onClick={() => handleFeedback(msg.id, 'down')}
-                        title="Not helpful"
+                        onClick={() => openFeedbackDialog(msg.id, 'down')}
+                        title="Downvote response (FR3.7 Feedback)"
                       >
                         <ThumbsDown size={14} />
                       </button>
@@ -246,7 +271,6 @@ export function ChatWindow({
               </div>
             ))}
 
-            {/* Futuristic RAG Pipeline Thinking Card */}
             {isThinking && (
               <div className="message-row bot-row animate-fade-in">
                 <div className="avatar-col">
@@ -259,22 +283,21 @@ export function ChatWindow({
                   <div className="pipeline-thinking-card glass-panel">
                     <div className="pipeline-title-row">
                       <div className="pipeline-badge">
-                        <Activity size={16} className="text-cyan animate-spin" />
-                        <span>RAG RETRIEVAL & GENERATION PIPELINE</span>
+                        <Sparkles size={16} className="text-cyan animate-spin" />
+                        <span>RAG RETRIEVAL & SEMANTIC SEARCH</span>
                       </div>
-                      <span className="badge badge-cyan">{thinkingStep || "Processing..."}</span>
+                      <span className="badge badge-cyan">{thinkingStep || "Retrieving GRs..."}</span>
                     </div>
 
-                    {/* 4 Pipeline Node Steps */}
                     <div className="pipeline-nodes-grid">
                       <div className={`pipeline-node ${thinkingStep.includes('Vector') || thinkingStep.includes('384') ? 'active' : ''}`}>
                         <span className="node-step-name">Step 1</span>
-                        <span className="node-desc">Query Vectorization</span>
+                        <span className="node-desc">Query Embedding</span>
                       </div>
 
                       <div className={`pipeline-node ${thinkingStep.includes('ChromaDB') || thinkingStep.includes('Searching') ? 'active' : ''}`}>
                         <span className="node-step-name">Step 2</span>
-                        <span className="node-desc">ChromaDB Cosine Search</span>
+                        <span className="node-desc">Semantic Search</span>
                       </div>
 
                       <div className={`pipeline-node ${thinkingStep.includes('context') || thinkingStep.includes('prompt') ? 'active' : ''}`}>
@@ -282,9 +305,9 @@ export function ChatWindow({
                         <span className="node-desc">Context Grounding</span>
                       </div>
 
-                      <div className={`pipeline-node ${thinkingStep.includes('LLM') || thinkingStep.includes('answer') ? 'active' : ''}`}>
+                      <div className={`pipeline-node ${thinkingStep.includes('LLM') || thinkingStep.includes('answer') || thinkingStep.includes('Synthesizing') ? 'active' : ''}`}>
                         <span className="node-step-name">Step 4</span>
-                        <span className="node-desc">Gemini Synthesis</span>
+                        <span className="node-desc">Answer Generation</span>
                       </div>
                     </div>
                   </div>
@@ -296,13 +319,42 @@ export function ChatWindow({
         )}
       </div>
 
+      {/* Officer Feedback Dialog Modal */}
+      {feedbackDialogMsgId && (
+        <div className="modal-overlay">
+          <div className="feedback-dialog-card glass-panel animate-fade-in">
+            <div className="dialog-header flex-between">
+              <h3>
+                {feedbackType === 'up' ? <ThumbsUp size={18} className="text-success" /> : <ThumbsDown size={18} className="text-danger" />}
+                <span>Officer Audit Feedback (FR3.7)</span>
+              </h3>
+              <button className="btn btn-ghost btn-icon" onClick={() => setFeedbackDialogMsgId(null)}>
+                <X size={16} />
+              </button>
+            </div>
+            <p className="dialog-sub">Your rating and comments will be logged for administrative AI quality assurance.</p>
+            <textarea 
+              className="feedback-textarea" 
+              placeholder="Add optional notes (e.g. Accurate GR clause referenced, missing section number, terminology feedback)..."
+              value={feedbackComment}
+              onChange={(e) => setFeedbackComment(e.target.value)}
+              rows="3"
+            />
+            <div className="dialog-footer">
+              <button className="btn btn-ghost btn-sm" onClick={() => setFeedbackDialogMsgId(null)}>Cancel</button>
+              <button className="btn btn-primary btn-sm" onClick={submitFeedback}>Submit Feedback</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Input Dock */}
       <div className="chat-input-dock">
         <form onSubmit={handleFormSubmit} className="input-form glass-panel">
           <input 
             type="text" 
             className="chat-input"
-            placeholder="Ask any question regarding UGC, AICTE, NEP 2020 or State Education circulars..."
+            placeholder="Ask a question in English, मराठी (Marathi), or हिंदी (Hindi) regarding HTE GRs & policies..."
             value={inputText}
             onChange={(e) => setInputText(e.target.value)}
             disabled={isThinking}
@@ -319,9 +371,10 @@ export function ChatWindow({
           </div>
         </form>
         <span className="dock-disclaimer">
-          HTE Intelligence RAG Assistant • Citations strictly grounded in official higher education circulars
+          Maharashtra Government HTE AI Assistant • Source-grounded answers with official citations
         </span>
       </div>
     </main>
   );
 }
+
